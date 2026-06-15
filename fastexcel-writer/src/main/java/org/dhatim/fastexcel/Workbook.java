@@ -39,6 +39,7 @@ public class Workbook implements Closeable {
     private int activeTab = 0;
     private boolean finished = false;
     private String workbookPasswordHash;
+    private boolean featurePropertyBag = false;
     private final String applicationName;
     private final String applicationVersion;
     private final List<Worksheet> worksheets = new ArrayList<>();
@@ -210,6 +211,9 @@ public class Workbook implements Closeable {
             if (properties.hasCustomProperties()) {
                 w.append("<Override PartName=\"/docProps/custom.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.custom-properties+xml\"/>");
             }
+            if (featurePropertyBag) {
+                w.append("<Override PartName=\"/xl/featurePropertyBag/featurePropertyBag.xml\" ContentType=\"application/vnd.ms-excel.featurepropertybag+xml\"/>");
+            }
             w.append("</Types>");
         });
         writeProperties();
@@ -224,18 +228,29 @@ public class Workbook implements Closeable {
             w.append("<Relationship Id=\"rId2\" Type=\"http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties\" Target=\"docProps/core.xml\"/>");
             w.append("<Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument\" Target=\"xl/workbook.xml\"/>");
             if (properties.hasCustomProperties()) {
-                w.append("<Relationship Id=\"rId4\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/custom-properties\" Target=\"docProps/custom.xml\"/>");
+                w.append("<Relationship Id=\" + relationshipId++ + \" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/custom-properties\" Target=\"docProps/custom.xml\"/>");
             }
             w.append("</Relationships>");
         });
+
+        if (featurePropertyBag) {
+            writeFile("xl/featurePropertyBag/featurePropertyBag.xml", w -> {
+                w.append("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>");
+                w.append("<FeaturePropertyBags xmlns=\"http://schemas.microsoft.com/office/spreadsheetml/2022/featurepropertybag\">");
+                w.append("<bag type=\"Checkbox\"/><bag type=\"XFControls\"><bagId k=\"CellControl\">0</bagId></bag><bag type=\"XFComplement\"><bagId k=\"XFControls\">1</bagId></bag><bag type=\"XFComplements\" extRef=\"XFComplementsMapperExtRef\"><a k=\"MappedFeaturePropertyBags\"><bagId>2</bagId></a></bag>");
+                w.append("</FeaturePropertyBags>");
+            });
+        }
 
         writeWorkbookFile();
 
         writeFile("xl/_rels/workbook.xml.rels", w -> {
             w.append("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"no\"?><Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Id=\"rId1\" Target=\"sharedStrings.xml\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/sharedStrings\"/><Relationship Id=\"rId2\" Target=\"styles.xml\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles\"/>");
+            int rels = 3;
             for (Worksheet ws : worksheets) {
-                w.append("<Relationship Id=\"rId").append(getIndex(ws) + 2).append("\" Target=\"worksheets/sheet").append(getIndex(ws)).append(".xml\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet\"/>");
+                w.append("<Relationship Id=\"rId").append(rels++).append("\" Target=\"worksheets/sheet").append(getIndex(ws)).append(".xml\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet\"/>");
             }
+            w.append("<Relationship Id=\"rId").append(rels).append("\" Type=\"http://schemas.microsoft.com/office/2022/11/relationships/FeaturePropertyBag\" Target=\"featurePropertyBag/featurePropertyBag.xml\"/>");
             w.append("</Relationships>");
         });
         writeFile("xl/sharedStrings.xml", stringCache::write);
@@ -506,8 +521,8 @@ public class Workbook implements Closeable {
      * @param alignment       Alignment attributes.
      * @return Cached style index.
      */
-    int mergeAndCacheStyle(int currentStyle, String numberingFormat, Font font, Fill fill, Border border, Alignment alignment, Protection protection) {
-        return styleCache.mergeAndCacheStyle(currentStyle, numberingFormat, font, fill, border, alignment, protection);
+    int mergeAndCacheStyle(int currentStyle, String numberingFormat, Font font, Fill fill, Border border, boolean checkbox, Alignment alignment, Protection protection) {
+        return styleCache.mergeAndCacheStyle(currentStyle, numberingFormat, font, fill, border, checkbox, alignment, protection);
     }
 
     /**
@@ -571,5 +586,9 @@ public class Workbook implements Closeable {
 
     int nextTableIndex() {
         return maxTableIndex.getAndIncrement();
+    }
+
+    public void addFeaturePropertyBag() {
+        this.featurePropertyBag = true;
     }
 }
